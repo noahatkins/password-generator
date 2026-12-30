@@ -9,7 +9,7 @@ A modern, secure password generator web application built with Next.js. Generate
 - 🎲 **Random Password Generation** - Cryptographically secure random passwords
 - 🧠 **Memorable Password Generation** - Word-based passwords that are easier to remember
 - ⚙️ **Customizable Options**:
-  - Adjustable password length (8-64 characters)
+  - Random length (12-64 characters) or word count (4-10 words)
   - Toggle for including numbers
   - Toggle for including symbols
 - 🎨 **Modern UI**:
@@ -99,9 +99,9 @@ Generates cryptographically secure passwords using a mix of:
 
 ### Memorable Passwords
 Creates word-based passwords using:
-- Common, easy-to-remember words
+- 4-10 words from the 2048-word BIP-39 list
 - Separators (-, _, ., !)
-- Optional numbers and symbols
+- Optional numbers and mixed separators
 - Capitalization for better readability
 
 ## Contributing

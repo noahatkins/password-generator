@@ -1,112 +1,58 @@
 "use client";
 
-import {useState, useCallback, useEffect, useRef, startTransition} from "react";
+import {useState, useEffect, Fragment, useRef, startTransition} from "react";
 import Script from "next/script";
 import Link from "next/link";
 import {Copy, RefreshCw, Check, Github} from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
-import {Card, CardContent, CardHeader, CardTitle} from "@/components/ui/card";
+import {Card, CardContent} from "@/components/ui/card";
 import {Button} from "@/components/ui/button";
-import {Tabs, TabsContent, TabsList, TabsTrigger} from "@/components/ui/tabs";
+import {Tabs, TabsList, TabsTrigger} from "@/components/ui/tabs";
 import {Slider} from "@/components/ui/slider";
 import {Switch} from "@/components/ui/switch";
 import {Label} from "@/components/ui/label";
-import {generateRandomPassword, generateMemorablePassword, type PasswordOptions} from "@/lib/password-generator";
+import {generateRandomPassword, generateMemorablePassword, entropyBits, type PasswordOptions} from "@/lib/password-generator";
 
 type PasswordType = "random" | "memorable";
 
+const defaults: PasswordOptions = {length: 20, words: 6, includeNumbers: true, includeSymbols: true};
+
+const generate = (type: PasswordType, options: PasswordOptions) => (type === "random" ? generateRandomPassword(options) : generateMemorablePassword(options));
+
 export default function Home() {
   const [passwordType, setPasswordType] = useState<PasswordType>("memorable");
-  const [length, setLength] = useState([24]);
-  const [includeNumbers, setIncludeNumbers] = useState(true);
-  const [includeSymbols, setIncludeSymbols] = useState(true);
-  const [copied, setCopied] = useState(false);
-
-  const generatePassword = useCallback(() => {
-    const options: PasswordOptions = {
-      length: length[0],
-      includeNumbers,
-      includeSymbols,
-    };
-    return passwordType === "random" ? generateRandomPassword(options) : generateMemorablePassword(options);
-  }, [passwordType, length, includeNumbers, includeSymbols]);
-
+  const [options, setOptions] = useState<PasswordOptions>(defaults);
   const [password, setPassword] = useState("");
-  const hasInitialized = useRef(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // Generate password only on client side to avoid hydration mismatch
-  useEffect(() => {
-    if (!hasInitialized.current) {
-      hasInitialized.current = true;
-      const options: PasswordOptions = {
-        length: 24,
-        includeNumbers: true,
-        includeSymbols: true,
-      };
-      // Use startTransition to defer the state update and avoid hydration mismatch
-      // This is necessary because we need client-side only password generation
-      startTransition(() => {
-        setPassword(generateMemorablePassword(options));
-      });
-    }
-    // This effect is necessary to avoid hydration mismatch
-    // The empty dependency array is intentional - we only want to run this once on mount
-  }, []); // Only run on mount to generate initial password
-
-  const handleRefresh = () => {
-    setPassword(generatePassword());
+  const regenerate = (type: PasswordType = passwordType, next: PasswordOptions = options) => {
+    setPasswordType(type);
+    setOptions(next);
+    setPassword(generate(type, next));
+    setCopyState("idle");
   };
+
+  // Generate on the client only to avoid a hydration mismatch
+  useEffect(() => {
+    startTransition(() => setPassword(generate("memorable", defaults)));
+  }, []);
 
   const handleCopy = async () => {
+    if (!password) return;
+    clearTimeout(resetTimer.current);
     try {
       await navigator.clipboard.writeText(password);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error("Failed to copy:", err);
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
     }
+    resetTimer.current = setTimeout(() => setCopyState("idle"), 2000);
   };
 
-  const handleTabChange = (value: string) => {
-    const newType = value as PasswordType;
-    setPasswordType(newType);
-    const options: PasswordOptions = {
-      length: length[0],
-      includeNumbers,
-      includeSymbols,
-    };
-    setPassword(newType === "random" ? generateRandomPassword(options) : generateMemorablePassword(options));
-  };
-
-  const handleLengthChange = (value: number[]) => {
-    setLength(value);
-    const options: PasswordOptions = {
-      length: value[0],
-      includeNumbers,
-      includeSymbols,
-    };
-    setPassword(passwordType === "random" ? generateRandomPassword(options) : generateMemorablePassword(options));
-  };
-
-  const handleNumberToggle = (checked: boolean) => {
-    setIncludeNumbers(checked);
-    const options: PasswordOptions = {
-      length: length[0],
-      includeNumbers: checked,
-      includeSymbols,
-    };
-    setPassword(passwordType === "random" ? generateRandomPassword(options) : generateMemorablePassword(options));
-  };
-
-  const handleSymbolToggle = (checked: boolean) => {
-    setIncludeSymbols(checked);
-    const options: PasswordOptions = {
-      length: length[0],
-      includeNumbers,
-      includeSymbols: checked,
-    };
-    setPassword(passwordType === "random" ? generateRandomPassword(options) : generateMemorablePassword(options));
-  };
+  const bits = Math.floor(entropyBits(passwordType, options));
+  const strength = bits >= 80 ? "Very strong" : bits >= 60 ? "Strong" : bits >= 45 ? "Fair" : "Weak";
+  const isRandom = passwordType === "random";
 
   const structuredData = {
     "@context": "https://schema.org",
@@ -125,7 +71,7 @@ export default function Home() {
       "@type": "Person",
       name: "Noah Atkins",
     },
-    featureList: ["Random password generation", "Memorable password generation", "Customizable password length (8-64 characters)", "Optional numbers and symbols", "Copy to clipboard", "Open source"],
+    featureList: ["Random password generation", "Memorable password generation", "Adjustable password length and word count", "Optional numbers and symbols", "Copy to clipboard", "Open source"],
   };
 
   return (
@@ -142,91 +88,70 @@ export default function Home() {
           <ThemeToggle />
         </div>
 
-        <div className="w-full max-w-2xl space-y-6">
+        <div className="w-full max-w-xl space-y-6">
           <div className="text-center space-y-2">
             <h1 className="text-4xl font-bold tracking-tight">Password Generator</h1>
             <p className="text-muted-foreground">Create secure passwords for your accounts</p>
           </div>
 
           <Card>
-            <CardHeader>
-              <CardTitle>Generated Password</CardTitle>
-            </CardHeader>
             <CardContent className="space-y-6">
-              {/* Password Display */}
-              <div className="flex items-center gap-2">
-                <div className="flex-1 p-4 bg-muted rounded-md border font-mono text-lg break-all min-h-[4rem] flex items-center">{password || <span className="text-muted-foreground/50">Generating password...</span>}</div>
-                <Button variant="outline" size="icon" onClick={handleCopy} aria-label="Copy password">
-                  {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
-                </Button>
-                <Button variant="outline" size="icon" onClick={handleRefresh} aria-label="Generate new password">
-                  <RefreshCw className="h-4 w-4" />
-                </Button>
+              <Tabs value={passwordType} onValueChange={(value) => regenerate(value as PasswordType)}>
+                <TabsList className="grid w-full grid-cols-2 h-11">
+                  <TabsTrigger value="memorable" className="h-9 text-base">Memorable</TabsTrigger>
+                  <TabsTrigger value="random" className="h-9 text-base">Random</TabsTrigger>
+                </TabsList>
+              </Tabs>
+
+              {/* Password: click it to copy */}
+              <div className="space-y-3">
+                <button type="button" onClick={handleCopy} title="Click to copy" className="w-full min-h-28 rounded-lg border bg-muted p-5 font-mono text-xl sm:text-2xl wrap-anywhere cursor-pointer transition-colors hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {/* <wbr> lets passphrases wrap between words without adding characters */}
+                  {!password ? <span className="text-muted-foreground">Generating password...</span> : isRandom ? password : password.split(/(?<=[-_.!])/).map((part, i) => <Fragment key={i}>{part}<wbr /></Fragment>)}
+                </button>
+                <p className="text-center text-sm text-muted-foreground">
+                  {strength} · about {bits} bits
+                </p>
+                <div className="flex gap-2">
+                  <Button size="lg" className="flex-1 h-12 text-base cursor-pointer" onClick={handleCopy}>
+                    {copyState === "copied" ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
+                    {copyState === "copied" ? "Copied!" : copyState === "failed" ? "Copy failed, select the text" : "Copy password"}
+                  </Button>
+                  <Button variant="outline" size="icon" className="h-12 w-12 cursor-pointer" onClick={() => regenerate()} aria-label="Generate new password" title="Generate new password">
+                    <RefreshCw className="h-5 w-5" />
+                  </Button>
+                </div>
+                <span className="sr-only" role="status">
+                  {copyState === "copied" ? "Password copied to clipboard" : copyState === "failed" ? "Copy failed" : ""}
+                </span>
               </div>
 
-              {/* Tabs */}
-              <Tabs value={passwordType} onValueChange={handleTabChange}>
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="random">Random</TabsTrigger>
-                  <TabsTrigger value="memorable">Memorable</TabsTrigger>
-                </TabsList>
-                <TabsContent value="random" className="space-y-6 mt-6">
-                  <div className="space-y-4">
-                    {/* Length Slider */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="length">Password Length</Label>
-                        <span className="text-sm text-muted-foreground">{length[0]} characters</span>
-                      </div>
-                      <Slider id="length" min={8} max={64} step={1} value={length} onValueChange={handleLengthChange} />
-                    </div>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label>{isRandom ? "Length" : "Words"}</Label>
+                  <span className="text-sm text-muted-foreground">{isRandom ? `${options.length} characters` : `${options.words} words`}</span>
+                </div>
+                <Slider
+                  key={passwordType}
+                  aria-label={isRandom ? "Password length" : "Number of words"}
+                  min={isRandom ? 12 : 4}
+                  max={isRandom ? 64 : 10}
+                  step={1}
+                  value={[isRandom ? options.length : options.words]}
+                  onValueChange={([value]) => regenerate(passwordType, {...options, [isRandom ? "length" : "words"]: value})}
+                />
+              </div>
 
-                    {/* Toggles */}
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="numbers" className="cursor-pointer">
-                          Include Numbers
-                        </Label>
-                        <Switch id="numbers" checked={includeNumbers} onCheckedChange={handleNumberToggle} />
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="symbols" className="cursor-pointer">
-                          Include Symbols
-                        </Label>
-                        <Switch id="symbols" checked={includeSymbols} onCheckedChange={handleSymbolToggle} />
-                      </div>
-                    </div>
-                  </div>
-                </TabsContent>
-                <TabsContent value="memorable" className="space-y-6 mt-6">
-                  <div className="space-y-4">
-                    {/* Length Slider */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="length-memorable">Password Length</Label>
-                        <span className="text-sm text-muted-foreground">{length[0]} characters</span>
-                      </div>
-                      <Slider id="length-memorable" min={8} max={64} step={1} value={length} onValueChange={handleLengthChange} />
-                    </div>
-
-                    {/* Toggles */}
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="numbers-memorable" className="cursor-pointer">
-                          Include Numbers
-                        </Label>
-                        <Switch id="numbers-memorable" checked={includeNumbers} onCheckedChange={handleNumberToggle} />
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="symbols-memorable" className="cursor-pointer">
-                          Include Symbols
-                        </Label>
-                        <Switch id="symbols-memorable" checked={includeSymbols} onCheckedChange={handleSymbolToggle} />
-                      </div>
-                    </div>
-                  </div>
-                </TabsContent>
-              </Tabs>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="numbers" className="cursor-pointer">Include Numbers</Label>
+                  <Switch id="numbers" checked={options.includeNumbers} onCheckedChange={(includeNumbers) => regenerate(passwordType, {...options, includeNumbers})} />
+                </div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="symbols" className="cursor-pointer">Include Symbols</Label>
+                  <Switch id="symbols" checked={options.includeSymbols} onCheckedChange={(includeSymbols) => regenerate(passwordType, {...options, includeSymbols})} />
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>
