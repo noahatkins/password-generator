@@ -92,6 +92,7 @@ export default function Home() {
           <div className="text-center space-y-2">
             <h1 className="text-4xl font-bold tracking-tight">Password Generator</h1>
             <p className="text-muted-foreground">Create secure passwords for your accounts</p>
+            <p className="text-sm text-muted-foreground">Made on your device, never sent anywhere.</p>
           </div>
 
           <Card>
